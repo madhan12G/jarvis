@@ -1,0 +1,53 @@
+from dotenv import load_dotenv
+import os
+
+from livekit import agents
+from livekit.agents import AgentServer, AgentSession, Agent, room_io
+from livekit.plugins import (
+    google,
+    noise_cancellation,
+)
+
+# Load environment variables from the project .env file
+load_dotenv(".env")
+
+class Assistant(Agent):
+    def __init__(self) -> None:
+        super().__init__(
+            instructions="You are a helpful voice AI assistant."
+        )
+
+server = AgentServer()
+
+@server.rtc_session(agent_name="my-agent")
+async def my_agent(ctx: agents.JobContext):
+
+    # Optional: check if API key is loaded
+    print("GOOGLE_API_KEY Loaded:", os.getenv("GOOGLE_API_KEY") is not None)
+
+    session = AgentSession(
+        llm=google.realtime.RealtimeModel(
+            model="gemini-2.5-flash-native-audio-preview-12-2025",
+            instructions="You are a helpful assistant",
+        )
+    )
+
+    await session.start(
+        room=ctx.room,
+        agent=Assistant(),
+        room_options=room_io.RoomOptions(
+            audio_input=room_io.AudioInputOptions(
+                noise_cancellation=noise_cancellation.BVC(),
+            ),
+        ),
+    )
+
+    await session.generate_reply(
+        instructions=(
+            "Greet the user and offer your assistance. "
+            "You should start by speaking in English."
+        )
+    )
+
+if __name__ == "__main__":
+    agents.cli.run_app(server)
